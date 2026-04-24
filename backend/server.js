@@ -18,15 +18,16 @@ function isValidEdge(edge) {
   return /^[A-Z]->[A-Z]$/.test(trimmed) && trimmed[0] !== trimmed[3];
 }
 
-// Build graph + track duplicates + invalids
+// Parse input
 function parseInput(data) {
   const graph = {};
   const childNodes = new Set();
   const nodes = new Set();
+
   const seenEdges = new Set();
+  const duplicateSet = new Set();
 
   const invalid = [];
-  const duplicateSet = new Set(); 
   const duplicates = [];
 
   for (let raw of data) {
@@ -37,7 +38,6 @@ function parseInput(data) {
 
     const edge = raw.trim();
 
-   
     if (seenEdges.has(edge)) {
       if (!duplicateSet.has(edge)) {
         duplicateSet.add(edge);
@@ -65,7 +65,7 @@ function parseInput(data) {
   return { graph, nodes, childNodes, invalid, duplicates };
 }
 
-// Find connected component (undirected)
+// Find connected component
 function collectComponent(start, graph) {
   const stack = [start];
   const component = new Set();
@@ -88,7 +88,7 @@ function collectComponent(start, graph) {
   return component;
 }
 
-// Detect cycle (DFS restricted to component)
+// Cycle detection
 function hasCycleDFS(node, graph, visited, path, component) {
   if (path.has(node)) return true;
   if (visited.has(node)) return false;
@@ -97,7 +97,7 @@ function hasCycleDFS(node, graph, visited, path, component) {
   path.add(node);
 
   for (let next of graph[node] || []) {
-    if (!component.has(next)) continue; 
+    if (!component.has(next)) continue;
     if (hasCycleDFS(next, graph, visited, path, component)) return true;
   }
 
@@ -105,11 +105,11 @@ function hasCycleDFS(node, graph, visited, path, component) {
   return false;
 }
 
-// Build tree recursively
+// Build tree
 function createTree(node, graph, component) {
   const subtree = {};
   for (let child of graph[node] || []) {
-    if (!component.has(child)) continue; 
+    if (!component.has(child)) continue;
     subtree[child] = createTree(child, graph, component);
   }
   return subtree;
@@ -128,6 +128,7 @@ function computeDepth(node, graph, component) {
   return max + 1;
 }
 
+/* -------------------- MAIN ROUTE -------------------- */
 
 app.post("/bfhl", (req, res) => {
   const data = req.body.data || [];
@@ -141,7 +142,7 @@ app.post("/bfhl", (req, res) => {
   } = parseInput(data);
 
   const visitedGlobal = new Set();
-  const results = [];
+  const hierarchies = [];
 
   let totalTrees = 0;
   let totalCycles = 0;
@@ -161,10 +162,16 @@ app.post("/bfhl", (req, res) => {
         ? roots[0]
         : [...component].sort()[0]; // cycle fallback
 
-    const cycle = hasCycleDFS(root, graph, new Set(), new Set(), component);
+    const isCycle = hasCycleDFS(
+      root,
+      graph,
+      new Set(),
+      new Set(),
+      component
+    );
 
-    if (cycle) {
-      results.push({
+    if (isCycle) {
+      hierarchies.push({
         root,
         tree: {},
         has_cycle: true
@@ -173,7 +180,7 @@ app.post("/bfhl", (req, res) => {
     } else {
       const depth = computeDepth(root, graph, component);
 
-      results.push({
+      hierarchies.push({
         root,
         tree: { [root]: createTree(root, graph, component) },
         depth
@@ -195,7 +202,7 @@ app.post("/bfhl", (req, res) => {
     user_id: "rishabhpradhan_31072005",
     email_id: "rp8960@srmist.edu.in",
     college_roll_number: "RA2311003010524",
-    hierarchies: results,
+    hierarchies,
     invalid_entries: invalid,
     duplicate_edges: duplicates,
     summary: {
@@ -209,4 +216,6 @@ app.post("/bfhl", (req, res) => {
 /* -------------------- SERVER -------------------- */
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Server running on ${PORT}`));
+app.listen(PORT, () => {
+  console.log(`Server running on ${PORT}`);
+});
