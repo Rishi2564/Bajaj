@@ -26,6 +26,7 @@ function parseInput(data) {
   const seenEdges = new Set();
 
   const invalid = [];
+  const duplicateSet = new Set(); 
   const duplicates = [];
 
   for (let raw of data) {
@@ -36,8 +37,12 @@ function parseInput(data) {
 
     const edge = raw.trim();
 
+   
     if (seenEdges.has(edge)) {
-      if (!duplicates.includes(edge)) duplicates.push(edge);
+      if (!duplicateSet.has(edge)) {
+        duplicateSet.add(edge);
+        duplicates.push(edge);
+      }
       continue;
     }
 
@@ -60,7 +65,7 @@ function parseInput(data) {
   return { graph, nodes, childNodes, invalid, duplicates };
 }
 
-// Find connected component (undirected style)
+// Find connected component (undirected)
 function collectComponent(start, graph) {
   const stack = [start];
   const component = new Set();
@@ -71,8 +76,10 @@ function collectComponent(start, graph) {
 
     component.add(node);
 
+    // forward edges
     (graph[node] || []).forEach(n => stack.push(n));
 
+    // reverse edges
     Object.entries(graph).forEach(([parent, children]) => {
       if (children.includes(node)) stack.push(parent);
     });
@@ -81,8 +88,8 @@ function collectComponent(start, graph) {
   return component;
 }
 
-// Detect cycle (DFS)
-function hasCycleDFS(node, graph, visited, path) {
+// Detect cycle (DFS restricted to component)
+function hasCycleDFS(node, graph, visited, path, component) {
   if (path.has(node)) return true;
   if (visited.has(node)) return false;
 
@@ -90,7 +97,8 @@ function hasCycleDFS(node, graph, visited, path) {
   path.add(node);
 
   for (let next of graph[node] || []) {
-    if (hasCycleDFS(next, graph, visited, path)) return true;
+    if (!component.has(next)) continue; 
+    if (hasCycleDFS(next, graph, visited, path, component)) return true;
   }
 
   path.delete(node);
@@ -98,26 +106,28 @@ function hasCycleDFS(node, graph, visited, path) {
 }
 
 // Build tree recursively
-function createTree(node, graph) {
+function createTree(node, graph, component) {
   const subtree = {};
   for (let child of graph[node] || []) {
-    subtree[child] = createTree(child, graph);
+    if (!component.has(child)) continue; 
+    subtree[child] = createTree(child, graph, component);
   }
   return subtree;
 }
 
 // Compute depth
-function computeDepth(node, graph) {
-  if (!graph[node] || graph[node].length === 0) return 1;
+function computeDepth(node, graph, component) {
+  const children = (graph[node] || []).filter(c => component.has(c));
+
+  if (children.length === 0) return 1;
 
   let max = 0;
-  for (let child of graph[node]) {
-    max = Math.max(max, computeDepth(child, graph));
+  for (let child of children) {
+    max = Math.max(max, computeDepth(child, graph, component));
   }
   return max + 1;
 }
 
-/* -------------------- MAIN ROUTE -------------------- */
 
 app.post("/bfhl", (req, res) => {
   const data = req.body.data || [];
@@ -151,7 +161,7 @@ app.post("/bfhl", (req, res) => {
         ? roots[0]
         : [...component].sort()[0]; // cycle fallback
 
-    const cycle = hasCycleDFS(root, graph, new Set(), new Set());
+    const cycle = hasCycleDFS(root, graph, new Set(), new Set(), component);
 
     if (cycle) {
       results.push({
@@ -161,11 +171,11 @@ app.post("/bfhl", (req, res) => {
       });
       totalCycles++;
     } else {
-      const depth = computeDepth(root, graph);
+      const depth = computeDepth(root, graph, component);
 
       results.push({
         root,
-        tree: { [root]: createTree(root, graph) },
+        tree: { [root]: createTree(root, graph, component) },
         depth
       });
 
