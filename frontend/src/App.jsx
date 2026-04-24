@@ -6,7 +6,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const API_URL = "http://localhost:3000/bfhl"; // 🔁 change this
+  const API_URL = "https://bajaj-u59x.onrender.com/bfhl"; // 🔁 change this
 
   const handleSubmit = async () => {
     setLoading(true);
